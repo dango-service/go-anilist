@@ -56,6 +56,7 @@ type MediaCoverImage struct {
 type Media struct {
 	ID         int              `json:"id"`
 	IDMal      *int             `json:"idMal,omitempty"`
+	Type       MediaType        `json:"type,omitempty"`
 	Title      MediaTitle       `json:"title"`
 	Format     MediaFormat      `json:"format"`
 	Status     MediaStatus      `json:"status"`
@@ -71,6 +72,7 @@ type Media struct {
 const mediaFieldsFragment = `
   id
   idMal
+  type
   title {
     romaji
     english
@@ -98,6 +100,10 @@ const getMediaByIDQuery = `query ($id: Int) {
 
 const getMediaByIDMalQuery = `query ($idMal: Int) {
   Media(idMal: $idMal) {` + mediaFieldsFragment + `}
+}`
+
+const getMediaByIDMalWithTypeQuery = `query ($idMal: Int, $type: MediaType) {
+  Media(idMal: $idMal, type: $type) {` + mediaFieldsFragment + `}
 }`
 
 const searchMediaQuery = `query ($search: String, $type: MediaType, $format: MediaFormat, $seasonYear: Int, $perPage: Int) {
@@ -130,6 +136,11 @@ func (s *MediaService) GetByID(ctx context.Context, id int) (*Media, *Response, 
 
 // GetByIDMal retrieves an anime by its MyAnimeList numeric ID.
 func (s *MediaService) GetByIDMal(ctx context.Context, idMal int) (*Media, *Response, error) {
+	return s.GetByIDMalWithType(ctx, idMal, "")
+}
+
+// GetByIDMalWithType retrieves an anime or manga by its MyAnimeList numeric ID, scoped by MediaType when provided.
+func (s *MediaService) GetByIDMalWithType(ctx context.Context, idMal int, mediaType MediaType) (*Media, *Response, error) {
 	var data struct {
 		Media *Media `json:"Media"`
 	}
@@ -137,8 +148,13 @@ func (s *MediaService) GetByIDMal(ctx context.Context, idMal int) (*Media, *Resp
 	vars := map[string]interface{}{
 		"idMal": idMal,
 	}
+	query := getMediaByIDMalQuery
+	if mediaType != "" {
+		vars["type"] = mediaType
+		query = getMediaByIDMalWithTypeQuery
+	}
 
-	resp, err := s.client.doGraphQL(ctx, getMediaByIDMalQuery, vars, &data)
+	resp, err := s.client.doGraphQL(ctx, query, vars, &data)
 	if err != nil {
 		return nil, resp, fmt.Errorf("anilist: get media by mal id %d: %w", idMal, err)
 	}

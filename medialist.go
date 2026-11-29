@@ -26,8 +26,18 @@ type MediaListEntry struct {
 	ProgressVolumes int             `json:"progressVolumes,omitempty"`
 	Score           float64         `json:"score"`
 	Repeat          int             `json:"repeat"`
+	StartedAt       *FuzzyDate      `json:"startedAt,omitempty"`
+	CompletedAt     *FuzzyDate      `json:"completedAt,omitempty"`
 	UpdatedAt       int64           `json:"updatedAt"`
 	Media           *Media          `json:"media,omitempty"`
+}
+
+// FuzzyDate preserves optional date components from the AniList API. An empty
+// value can be used to clear an existing date in a list mutation. [DOC-ANILIST]
+type FuzzyDate struct {
+	Year  *int `json:"year,omitempty"`
+	Month *int `json:"month,omitempty"`
+	Day   *int `json:"day,omitempty"`
 }
 
 // SaveMediaListEntryInput provides parameters for updating or creating a list entry.
@@ -38,6 +48,8 @@ type SaveMediaListEntryInput struct {
 	ProgressVolumes *int             `json:"progressVolumes,omitempty"`
 	Score           *float64         `json:"score,omitempty"`
 	Repeat          *int             `json:"repeat,omitempty"`
+	StartedAt       *FuzzyDate       `json:"startedAt,omitempty"`
+	CompletedAt     *FuzzyDate       `json:"completedAt,omitempty"`
 }
 
 type collectionParams struct {
@@ -55,13 +67,16 @@ func WithStatus(status MediaListStatus) CollectionOption {
 }
 
 const getMediaListEntryQuery = `query ($userId: Int, $mediaId: Int) {
-  MediaList(userId: $userId, mediaId: $mediaId, type: ANIME) {
+  MediaList(userId: $userId, mediaId: $mediaId) {
     id
     mediaId
     status
     progress
+    progressVolumes
     score
     repeat
+    startedAt { year month day }
+    completedAt { year month day }
     updatedAt
     media {
       id
@@ -94,6 +109,8 @@ const getMediaListCollectionQuery = `query ($userId: Int, $status: MediaListStat
         progress
         score
         repeat
+        startedAt { year month day }
+        completedAt { year month day }
         updatedAt
         media {
           id
@@ -115,8 +132,8 @@ const getMediaListCollectionQuery = `query ($userId: Int, $status: MediaListStat
   }
 }`
 
-const saveMediaListEntryMutation = `mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $progressVolumes: Int, $score: Float, $repeat: Int) {
-  SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, progressVolumes: $progressVolumes, score: $score, repeat: $repeat) {
+const saveMediaListEntryMutation = `mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $progressVolumes: Int, $score: Float, $repeat: Int, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) {
+  SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, progressVolumes: $progressVolumes, score: $score, repeat: $repeat, startedAt: $startedAt, completedAt: $completedAt) {
     id
     mediaId
     status
@@ -124,6 +141,8 @@ const saveMediaListEntryMutation = `mutation ($mediaId: Int, $status: MediaListS
     progressVolumes
     score
     repeat
+    startedAt { year month day }
+    completedAt { year month day }
     updatedAt
   }
 }`
@@ -134,8 +153,8 @@ const deleteMediaListEntryMutation = `mutation ($id: Int) {
   }
 }`
 
-// GetEntry retrieves the list entry for a specific user and anime.
-// Returns ErrNotFound if the anime is not in the user's list.
+// GetEntry retrieves an anime or manga list entry for a user and media ID.
+// Returns ErrNotFound if the media is not in the user's list.
 func (s *MediaListService) GetEntry(ctx context.Context, userID, mediaID int) (*MediaListEntry, *Response, error) {
 	var data struct {
 		MediaList *MediaListEntry `json:"MediaList"`
@@ -213,6 +232,12 @@ func (s *MediaListService) SaveEntry(ctx context.Context, input SaveMediaListEnt
 	}
 	if input.Repeat != nil {
 		vars["repeat"] = *input.Repeat
+	}
+	if input.StartedAt != nil {
+		vars["startedAt"] = input.StartedAt
+	}
+	if input.CompletedAt != nil {
+		vars["completedAt"] = input.CompletedAt
 	}
 
 	var data struct {

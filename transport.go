@@ -71,7 +71,7 @@ func (c *Client) doGraphQL(ctx context.Context, query string, variables map[stri
 
 	var gqlResp graphQLResponse
 	decErr := json.NewDecoder(limitedReader).Decode(&gqlResp)
-	if decErr != nil && decErr != io.EOF {
+	if decErr != nil {
 		if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
 			return resp, &ErrorResponse{
 				Response: httpResp,
@@ -94,7 +94,10 @@ func (c *Client) doGraphQL(ctx context.Context, query string, variables map[stri
 		}
 	}
 
-	if v != nil && len(gqlResp.Data) > 0 {
+	if len(gqlResp.Data) == 0 || bytes.Equal(bytes.TrimSpace(gqlResp.Data), []byte("null")) {
+		return resp, fmt.Errorf("anilist: missing GraphQL data in successful response")
+	}
+	if v != nil {
 		if err := json.Unmarshal(gqlResp.Data, v); err != nil {
 			return resp, fmt.Errorf("anilist: failed to unmarshal data: %w", err)
 		}

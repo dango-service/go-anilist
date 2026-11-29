@@ -1,4 +1,4 @@
-﻿package anilist
+package anilist
 
 import (
 	"net/http"
